@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>授業報告コメント生成</title>
+<meta name="claude:search" content="家庭教師の授業報告書に書くコメントを自動で作るシンプルなツールです。本日の授業内容を入力してボタンを押すと、決まった書き出しに続けて授業の様子や今後の方針を組み合わせた丁寧な文章が生成されます。白を基調とした清潔感のある画面で、再生成とコピーができます。授業報告文ジェネレーター、所見文作成ツールのようなものです。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#1d2127,#e9ecef);--sub:light-dark(#6b7280,#9aa3ad);--line:light-dark(#e3e6ea,#2c3138);--field:light-dark(#fafbfc,#1a1d21);--ac:light-dark(#2563a8,#6ea8e8);--acink:light-dark(#ffffff,#0d1620);--soft:light-dark(#eef4fb,#18232f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:640px;margin:0 auto;padding:32px 18px 48px}
+h1{font-size:clamp(24px,6vw,32px);line-height:1.2;margin:0 0 6px;font-weight:700}
+.lead{color:var(--sub);margin:0 0 28px;font-size:15px}
+label{display:block;font-weight:500;margin:0 0 8px}
+input,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--ac) 40%,transparent);outline-offset:1px;border-color:var(--ac)}
+button{width:100%;min-height:50px;font:inherit;font-weight:700;border-radius:10px;cursor:pointer;margin-top:14px;transition:opacity .15s,background .15s}
+.pri{background:var(--ac);color:var(--acink);border:0}
+.sec{background:var(--bg);color:var(--ac);border:1.5px solid var(--ac)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.err{color:#c0392b;font-size:14px;margin:8px 0 0;min-height:1.4em}
+.out{margin-top:28px}
+textarea{min-height:170px;resize:vertical;line-height:1.8;background:var(--soft);border-color:transparent}
+.meta{display:flex;justify-content:space-between;gap:12px;color:var(--sub);font-size:13px;margin-top:6px}
+.note{color:var(--sub);font-size:13px;margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+<h1>授業報告コメント生成</h1>
+<p class="lead">本日の授業内容を入力すると、報告書のコメントを作成します。</p>
+
+<label for="topic">本日の授業内容</label>
+<input id="topic" type="text" placeholder="例：二次関数の最大・最小" autocomplete="off">
+<p class="err" id="err" role="alert"></p>
+<button class="pri" id="gen" type="button">コメントを生成</button>
+
+<div class="out">
+<label for="result">生成されたコメント</label>
+<textarea id="result" placeholder="ここにコメントが表示されます"></textarea>
+<div class="meta"><span>表示後に直接編集できます</span><span id="count">0文字</span></div>
+<button class="sec" id="again" type="button" disabled>別のコメントを生成</button>
+<button class="pri" id="copy" type="button" disabled>コピー</button>
+</div>
+
+<p class="note">授業の様子に合わない表現は、再生成するか直接書き換えてご利用ください。</p>
+</main>
+
+<script>
+{
+  // 文章パターン（tは重複チェック用のキーワード）
+  const effort = [
+    {s:"集中して取り組むことができました。", t:["取り組"]},
+    {s:"最後まで粘り強く考える姿勢が見られました。", t:["見られ"]},
+    {s:"一つひとつ丁寧に問題に取り組んでいました。", t:["取り組","丁寧"]},
+    {s:"積極的に質問しながら理解を深めていました。", t:["理解を深"]},
+    {s:"落ち着いて授業に取り組むことができました。", t:["取り組"]}
+  ];
+  const effortPre = ["", "授業中は", "演習では"];
+  const understand = [
+    {s:"基本的な考え方は理解できてきているようです。", t:[]},
+    {s:"少しずつ解き方が身についてきている様子です。", t:[]},
+    {s:"重要なポイントを意識できる場面が増えてきました。", t:[]},
+    {s:"以前よりも正確に考えられる場面が見られました。", t:["見られ"]},
+    {s:"引き続き演習を重ねることで、さらに定着が期待できます。", t:["引き続き","重ね","定着"]}
+  ];
+  const plan = [
+    {s:"引き続き復習を重ねて定着を図っていきます。", t:["引き続き","重ね","定着"]},
+    {s:"今後も類題に取り組みながら理解を深めていきます。", t:["取り組","理解を深"]},
+    {s:"苦手な部分を確認しながら、丁寧に指導していきます。", t:["丁寧"]},
+    {s:"次回も今回の内容を確認しながら進めていきます。", t:[]},
+    {s:"今後は応用問題にも少しずつ挑戦していきます。", t:[]}
+  ];
+
+  const $ = id => document.getElementById(id);
+  const topic = $("topic"), result = $("result"), err = $("err");
+  const gen = $("gen"), again = $("again"), copy = $("copy"), count = $("count");
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  let last = "";
+
+  const opening = t => "本日もありがとうございました。本日は" + t + "を扱いました。";
+
+  function compose(t) {
+    for (let i = 0; i < 60; i++) {
+      const a = pick(effort), b = pick(understand), c = pick(plan);
+      const used = [...a.t, ...b.t, ...c.t];
+      if (new Set(used).size !== used.length) continue; // 同じ表現の重複を避ける
+      const ap = a.s.startsWith("落ち着いて") ? "" : pick(effortPre);
+      const head = opening(t);
+      let text = head + ap + a.s + b.s + c.s;
+      if ([...text].length > 150) text = head + ap + a.s + c.s; // 長すぎる場合は短く
+      if ([...text].length < 50) continue;
+      if (text === last) continue;
+      return text;
+    }
+    return null;
+  }
+
+  function update() {
+    count.textContent = [...result.value].length + "文字";
+    copy.disabled = !result.value.trim();
+  }
+
+  function run() {
+    const t = topic.value.trim().replace(/[。、．,.\s]+$/, "");
+    if (!t) { err.textContent = "本日の授業内容を入力してください。"; topic.focus(); return; }
+    err.textContent = "";
+    const text = compose(t);
+    if (!text) { err.textContent = "50文字以上のコメントを作成できませんでした。もう一度お試しください。"; return; }
+    last = text;
+    result.value = text;
+    again.disabled = false;
+    copy.textContent = "コピー";
+    update();
+  }
+
+  gen.addEventListener("click", run);
+  again.addEventListener("click", run);
+  topic.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); run(); } });
+  topic.addEventListener("input", () => { if (topic.value.trim()) err.textContent = ""; });
+  result.addEventListener("input", update);
+
+  copy.addEventListener("click", async () => {
+    const text = result.value;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      result.focus(); result.select();
+      try { document.execCommand("copy"); } catch (e2) {}
+    }
+    copy.textContent = "コピーしました";
+    setTimeout(() => { copy.textContent = "コピー"; }, 1800);
+  });
+
+  // 再読み込み後に内容が残っている場合はボタンを有効にする
+  setTimeout(() => { if (result.value.trim()) { again.disabled = false; last = result.value; } update(); }, 300);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
