@@ -65,16 +65,32 @@ textarea{min-height:170px;resize:vertical;line-height:1.8;background:var(--soft)
   const understand = [
     {s:"基本的な考え方は理解できてきているようです。", t:[]},
     {s:"少しずつ解き方が身についてきている様子です。", t:[]},
-    {s:"重要なポイントを意識できる場面が増えてきました。", t:[]},
+    {s:"重要なポイントを意識できる場面が増えてきました。", t:["意識"]},
     {s:"以前よりも正確に考えられる場面が見られました。", t:["見られ"]},
     {s:"引き続き演習を重ねることで、さらに定着が期待できます。", t:["引き続き","重ね","定着"]}
   ];
   const plan = [
-    {s:"引き続き復習を重ねて定着を図っていきます。", t:["引き続き","重ね","定着"]},
+    {s:"引き続き復習を重ねて定着を図っていきます。", t:["引き続き","重ね","定着","復習"]},
     {s:"今後も類題に取り組みながら理解を深めていきます。", t:["取り組","理解を深"]},
-    {s:"苦手な部分を確認しながら、丁寧に指導していきます。", t:["丁寧"]},
-    {s:"次回も今回の内容を確認しながら進めていきます。", t:[]},
+    {s:"苦手な部分を確認しながら、丁寧に指導していきます。", t:["丁寧","確認"]},
+    {s:"次回も今回の内容を確認しながら進めていきます。", t:["確認"]},
     {s:"今後は応用問題にも少しずつ挑戦していきます。", t:[]}
+  ];
+
+  // 読解系（国語・英語の長文など）の授業のときだけ使う文
+  const readingRe = /国語|現代文|古文|漢文|読解|評論|論説|小説|随筆|説明文|物語|文章|長文|英文|英語|本文|選択肢|傍線/;
+  const vocabRe = /英語|英文|英単語|長文|古文|漢文|単語|熟語|読解/;
+  const readUnderstand = [
+    {s:"傍線部を意識した解き方ができています。", t:["意識","解き方"]},
+    {s:"キーワードを意識した解き方ができています。", t:["意識","解き方"]},
+    {s:"指示語の確認ができています。", t:["確認"]},
+    {s:"接続詞の意識ができています。", t:["意識"]}
+  ];
+  const readPlan = [
+    {s:"選択肢と本文を見比べる意識が重要です。", t:["意識"]}
+  ];
+  const vocabPlan = [
+    {s:"分からなかった単語について復習しましょう。", t:["復習"]}
   ];
 
   const $ = id => document.getElementById(id);
@@ -86,8 +102,14 @@ textarea{min-height:170px;resize:vertical;line-height:1.8;background:var(--soft)
   const opening = t => "本日もありがとうございました。本日は" + t + "を扱いました。";
 
   function compose(t) {
-    for (let i = 0; i < 60; i++) {
-      const a = pick(effort), b = pick(understand), c = pick(plan);
+    const reading = readingRe.test(t), vocab = vocabRe.test(t);
+    const bPool = reading ? readUnderstand : understand;
+    const cPool = [...(reading ? readPlan : []), ...(vocab ? vocabPlan : [])];
+    for (let i = 0; i < 80; i++) {
+      // 読解系の授業では、専用の文を優先して使う（一般的な文も時々混ぜる）
+      const b = pick(reading && Math.random() < 0.3 ? understand : bPool);
+      const c = pick(cPool.length && Math.random() < 0.5 ? cPool : plan);
+      const a = pick(effort);
       const used = [...a.t, ...b.t, ...c.t];
       if (new Set(used).size !== used.length) continue; // 同じ表現の重複を避ける
       const ap = a.s.startsWith("落ち着いて") ? "" : pick(effortPre);
