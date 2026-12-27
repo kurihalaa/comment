@@ -82,7 +82,7 @@ textarea{min-height:170px;resize:vertical;line-height:1.8;background:var(--soft)
   const vocabRe = /英語|英文|英単語|長文|古文|漢文|単語|熟語|読解/;
   const readUnderstand = [
     {s:"傍線部を意識した解き方ができています。", t:["意識","解き方"]},
-    {s:"キーワードを意識した解き方ができています。", t:["意識","解き方"]},
+    {s:"キーワードを意識した解き方ができています。", t:["意識","解き方","キーワード"]},
     {s:"指示語の確認ができています。", t:["確認"]},
     {s:"接続詞の意識ができています。", t:["意識"]}
   ];
@@ -91,6 +91,30 @@ textarea{min-height:170px;resize:vertical;line-height:1.8;background:var(--soft)
   ];
   const vocabPlan = [
     {s:"分からなかった単語について復習しましょう。", t:["復習"]}
+  ];
+
+  // 授業内容に科目名が入っているときに必ず入れる文
+  const subjects = [
+    {re:/古文/, list:[
+      {s:"助動詞・助詞と古文単語を確認しておきましょう。", t:["確認","単語"]},
+      {s:"助動詞や助詞、古文単語を復習しておきましょう。", t:["復習","単語"]},
+      {s:"古文単語と助動詞・助詞を見直しておきましょう。", t:["単語"]}
+    ]},
+    {re:/漢文/, list:[
+      {s:"句形と漢字の読みを確認しておきましょう。", t:["確認"]},
+      {s:"句形や漢字の読みを復習しておきましょう。", t:["復習"]},
+      {s:"重要な句形と漢字の読みを見直しておきましょう。", t:[]}
+    ]},
+    {re:/英語/, list:[
+      {s:"単語やイディオム、選択肢の言い換えを確認しましょう。", t:["確認","単語","言い換え"]},
+      {s:"単語・イディオムと選択肢の言い換えを復習しましょう。", t:["復習","単語","言い換え"]},
+      {s:"単語、イディオム、選択肢の言い換えを見直しましょう。", t:["単語","言い換え"]}
+    ]},
+    {re:/現代文|国語/, list:[
+      {s:"選択肢の言い換えとキーワードを確認しましょう。", t:["確認","キーワード","言い換え"]},
+      {s:"キーワードと選択肢の言い換えを見直しましょう。", t:["キーワード","言い換え"]},
+      {s:"キーワードや選択肢の言い換えを丁寧に確認しましょう。", t:["確認","丁寧","キーワード","言い換え"]}
+    ]}
   ];
 
   const $ = id => document.getElementById(id);
@@ -105,22 +129,28 @@ textarea{min-height:170px;resize:vertical;line-height:1.8;background:var(--soft)
     const reading = readingRe.test(t), vocab = vocabRe.test(t);
     const bPool = reading ? readUnderstand : understand;
     const cPool = [...(reading ? readPlan : []), ...(vocab ? vocabPlan : [])];
-    for (let i = 0; i < 80; i++) {
+    const subj = subjects.filter(x => x.re.test(t));
+    const len = x => [...x].length;
+    let fallback = null;
+    for (let i = 0; i < 300; i++) {
       // 読解系の授業では、専用の文を優先して使う（一般的な文も時々混ぜる）
       const b = pick(reading && Math.random() < 0.3 ? understand : bPool);
-      const c = pick(cPool.length && Math.random() < 0.5 ? cPool : plan);
       const a = pick(effort);
+      // 科目名があるときは、当てはまる科目のうち1つの文を必ず入れる
+      const c = subj.length ? pick(pick(subj).list)
+        : pick(cPool.length && Math.random() < 0.5 ? cPool : plan);
       const used = [...a.t, ...b.t, ...c.t];
       if (new Set(used).size !== used.length) continue; // 同じ表現の重複を避ける
       const ap = a.s.startsWith("落ち着いて") ? "" : pick(effortPre);
       const head = opening(t);
-      let text = head + ap + a.s + b.s + c.s;
-      if ([...text].length > 150) text = head + ap + a.s + c.s; // 長すぎる場合は短く
-      if ([...text].length < 50) continue;
+      // 100文字以内に収まる形を、文の多い順に試す
+      const forms = [ap + a.s + b.s, a.s + b.s, a.s, b.s].map(m => head + m + c.s);
+      const text = forms.find(x => len(x) <= 100 && len(x) >= 50);
+      if (!text) { const f = forms[forms.length - 1]; if (len(f) >= 50 && (!fallback || len(f) < len(fallback))) fallback = f; continue; }
       if (text === last) continue;
       return text;
     }
-    return null;
+    return fallback; // 授業内容が長く100文字に収まらない場合
   }
 
   function update() {
